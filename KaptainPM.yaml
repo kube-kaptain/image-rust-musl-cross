@@ -1,0 +1,27 @@
+apiVersion: kaptain.org/1.39
+kind: docker-build-dockerfile
+metadata:
+  description: "Rust builder image that cross-compiles static musl binaries for amd64 and arm64"
+
+spec:
+  layers:
+    - layer-github-flow-strict:[1.4,2.0)
+  global:
+    release:
+      versioning:
+        maxParts: '4'
+        strategy: file-pattern-match
+        patternType: custom
+        source:
+          subPath: src/docker
+          fileName: Dockerfile
+          pattern: '^FROM docker\.io/library/rust:([0-9]+\.[0-9]+\.[0-9]+)-slim-trixie@sha256:[0-9a-f]+$'
+          prefixParts: '3'
+  main:
+    docker:
+      platform: linux/amd64,linux/arm64
+      dockerfile:
+        subPathLinuxAmd64: src/docker
+        subPathLinuxArm64: src/docker
+    hooks:
+      postDockerTests: .github/bin/test-docker-image.bash
