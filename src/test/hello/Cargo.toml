@@ -1,0 +1,9 @@
+# A project for the image's test to build. It depends on nothing, so the test
+# fetches nothing, and it has one C file, so the test proves the C compiler
+# cross compiles as well as Rust does.
+[package]
+name = "hello"
+version = "0.0.0"
+edition = "2021"
+publish = false
+build = "build.rs"

@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2025-2026 Kaptain contributors (Fred Cooke)
+#
+# build-musl-binaries - Build a Rust project's binaries for linux/amd64 and
+# linux/arm64, statically linked against musl, from either architecture.
+#
+#   build-musl-binaries <binary> [<binary> ...]
+#
+# Builds the project mounted at /work in release mode, once for each
+# architecture, and copies each named binary to:
+#
+#   /out/linux-amd64/<binary>
+#   /out/linux-arm64/<binary>
+#
+# The folder names are the platform names with the slash turned to a hyphen,
+# which is how a multi-platform image build names its per-platform folders.
+#
+# The build is --locked: the project's Cargo.lock decides every version, and a
+# lock that is missing or out of step fails the build instead of being
+# rewritten here.
+#
+# Inputs (environment variables):
+#   SOURCE_DIR        - The project to build (default: /work)
+#   OUTPUT_DIR        - Where the binaries go (default: /out)
+#   CARGO_TARGET_DIR  - Where cargo builds (default: /target, set by the image)
+#
+set -euo pipefail
+
+SOURCE_DIR="${SOURCE_DIR:-/work}"
+OUTPUT_DIR="${OUTPUT_DIR:-/out}"
+CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-/target}"
+
+if (( $# == 0 )); then
+  echo "Usage: build-musl-binaries <binary> [<binary> ...]" >&2
+  exit 1
+fi
+
+if [[ ! -f "${SOURCE_DIR}/Cargo.toml" ]]; then
+  echo "No Cargo.toml in ${SOURCE_DIR}: mount the project there, or set SOURCE_DIR" >&2
+  exit 1
+fi
+
+if [[ ! -f "${SOURCE_DIR}/Cargo.lock" ]]; then
+  echo "No Cargo.lock in ${SOURCE_DIR}: the build is locked, so the project must bring its lock file" >&2
+  exit 1
+fi
+
+if [[ ! -d "${OUTPUT_DIR}" ]]; then
+  echo "No output folder at ${OUTPUT_DIR}: mount one there, or set OUTPUT_DIR" >&2
+  exit 1
+fi
+
+cd "${SOURCE_DIR}"
+
+# Rust's name for each target, and the platform folder its binaries go in
+for pairing in "x86_64-unknown-linux-musl linux-amd64" "aarch64-unknown-linux-musl linux-arm64"; do
+  target="${pairing%% *}"
+  platform="${pairing##* }"
+
+  echo "=== Building for ${target} ==="
+  cargo zigbuild --release --locked --target "${target}"
+
+  mkdir -p "${OUTPUT_DIR}/${platform}"
+  for binary in "$@"; do
+    built="${CARGO_TARGET_DIR}/${target}/release/${binary}"
+    if [[ ! -f "${built}" ]]; then
+      echo "The build for ${target} produced no binary named ${binary} (looked for ${built})" >&2
+      exit 1
+    fi
+    cp "${built}" "${OUTPUT_DIR}/${platform}/${binary}"
+    echo "Wrote ${OUTPUT_DIR}/${platform}/${binary}"
+  done
+done
